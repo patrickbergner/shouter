@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:name=".ShouterApp"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Shouter">
+
+        <!-- Turning, as when the landscape full screen closes, relays out the window instead of restarting it: a
+             restart takes a moment in which a back gesture is lost. A change of language or of light and dark
+             still restarts it, as the app relies on -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Always landscape, either way round, so it can be turned toward someone; turning it relays
+             out the text instead of restarting the screen -->
+        <activity
+            android:name=".ShowActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Shouter.Show"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity" />
+
+        <!-- The same screen, drawn on: a sketch is made where it will be shown -->
+        <activity
+            android:name=".sketch.SketchActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Shouter.Show"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity" />
+
+        <!-- Exported images go out of the cache through this -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

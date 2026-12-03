@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings">Einstellungen</string>
+    <string name="back">Zurück</string>
+    <string name="close">Schließen</string>
+    <string name="ok">OK</string>
+    <string name="save">Speichern</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="edit">Bearbeiten</string>
+    <string name="rename">Umbenennen</string>
+    <string name="remove">Entfernen</string>
+    <string name="removed">Entfernt</string>
+    <string name="undo">Rückgängig</string>
+    <string name="options">Optionen</string>
+
+    <string name="pinned">Angeheftet</string>
+    <string name="pinned_empty">Hefte einen Text an, um ihn mit einem Tippen zu zeigen.</string>
+    <string name="pin">Anheften</string>
+    <string name="pinned_already">Angeheftet</string>
+    <string name="unpin">Lösen</string>
+    <string name="entry_name">Name (optional)</string>
+    <string name="move_left">Nach links</string>
+    <string name="move_right">Nach rechts</string>
+
+    <string name="mode_single">Text</string>
+    <string name="mode_sequence">Folge</string>
+    <string name="text_hint">Was möchtest du sagen?</string>
+    <string name="step_label">Schritt %1$d</string>
+    <string name="add_step">Schritt hinzufügen</string>
+    <string name="add_sketch">Skizze hinzufügen</string>
+    <string name="move_up">Nach oben</string>
+    <string name="move_down">Nach unten</string>
+    <string name="remove_step">Schritt entfernen</string>
+    <string name="break_point">Trennstelle einfügen</string>
+    <string name="language_auto">Automatisch</string>
+    <string name="language_auto_detected">Automatisch · %1$s</string>
+
+    <string name="sketch">Skizze</string>
+    <string name="sketch_instead">Stattdessen Skizze</string>
+    <string name="text_instead">Stattdessen Text</string>
+    <string name="edit_sketch">Skizze bearbeiten</string>
+    <string name="sketch_empty">Noch nichts gezeichnet. Tippe und ziehe, um zu zeichnen.</string>
+    <string name="sketch_hint">Zeichne mit dem Finger</string>
+    <string name="done">Fertig</string>
+
+    <string name="export">Exportieren</string>
+    <string name="export_saved">Gespeichert</string>
+    <string name="export_save_failed">Speichern fehlgeschlagen</string>
+    <string name="export_format">Format</string>
+    <string name="export_background">Hintergrund</string>
+    <string name="background_solid">Deckend</string>
+    <string name="background_transparent">Transparent</string>
+    <string name="share">Teilen</string>
+
+    <string name="text_color">Text</string>
+    <string name="background_color">Hintergrund</string>
+    <string name="swap_colors">Tauschen</string>
+    <string name="custom_color">Eigene Farbe</string>
+    <string name="low_contrast">Wenig Kontrast, schwer lesbar</string>
+
+    <string name="show">Zeigen</string>
+    <string name="editing_entry">Wird bearbeitet: %1$s</string>
+
+    <string name="recent">Zuletzt</string>
+    <string name="recent_empty">Einmal gezeigte Texte erscheinen hier.</string>
+    <plurals name="steps">
+        <item quantity="one">%1$d Schritt</item>
+        <item quantity="other">%1$d Schritte</item>
+    </plurals>
+
+    <string name="previous">Zurück</string>
+    <string name="next">Weiter</string>
+
+    <string name="settings_appearance">Erscheinungsbild</string>
+    <string name="appearance_light">Hell</string>
+    <string name="appearance_dark">Dunkel</string>
+    <string name="settings_app_language">Sprache</string>
+    <string name="system_default">System</string>
+    <string name="settings_full_screen">Zeigen</string>
+    <string name="settings_brightness">Maximale Bildschirm-Helligkeit</string>
+    <string name="settings_hyphenation">Silbentrennung</string>
+    <string name="settings_hyphenation_summary">Trennt lange Wörter nur, wenn der Gesamttext dadurch größer wird</string>
+    <string name="settings_fallback_language">Sprache, wenn unsicher</string>
+    <string name="settings_fallback_language_summary">Die Sprache kurzer Texte kann manchmal nicht automatisch erkannt werden</string>
+    <string name="follow_app_language">Wie in App</string>
+    <string name="settings_recent">Zuletzt gezeigte Texte</string>
+    <string name="clear_recent">Löschen</string>
+    <string name="clear_recent_confirm">Alle zuletzt gezeigten Texte werden entfernt.</string>
+    <string name="clear">Löschen</string>
+    <string name="version">Version %1$s</string>
+</resources>

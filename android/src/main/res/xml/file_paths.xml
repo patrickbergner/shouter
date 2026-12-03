@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the FileProvider hands out: the exported images, which Export writes to the cache -->
+<paths>
+    <cache-path name="exports" path="exports/" />
+</paths>

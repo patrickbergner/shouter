@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # A gradle-wrapper.jar that is not one Gradle published would run as part of the build
+      - uses: gradle/actions/wrapper-validation@v6
+
+      # setup-java's own Gradle cache rather than gradle/actions/setup-gradle, whose caching
+      # is a proprietary component since v6. The runner comes with the Android SDK in
+      # ANDROID_HOME; AGP fetches the platform and build tools it is missing.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
+      - name: Unit tests, lint and a debug APK
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: reports-${{ github.sha }}
+          path: android/build/reports/
+          retention-days: 7

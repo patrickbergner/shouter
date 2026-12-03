@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Shouter" parent="android:Theme.Material.NoActionBar">
+        <!-- The splash screen at a cold start: the icon's seal on the app's own orange -->
+        <item name="android:windowSplashScreenBackground">@color/signal_orange</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
