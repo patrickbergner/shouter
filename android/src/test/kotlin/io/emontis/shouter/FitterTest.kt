@@ -9,10 +9,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FitterTest {
-    /** Lines given by their end offsets, with the hyphenated ones marked */
-    private class FakeLines(override val height: Float, private val ends: List<Int>, private val hyphens: Set<Int> = emptySet()) : Lines {
+    /** Lines given by their end offsets, with the hyphenated ones marked, and those that end where a script without spaces allows it */
+    private class FakeLines(
+        override val height: Float, private val ends: List<Int>, private val hyphens: Set<Int> = emptySet(), private val breakable: Set<Int> = emptySet(),
+    ) : Lines {
         override val lineCount get() = ends.size
         override fun lineEnd(line: Int) = ends[line]
+        override fun breakable(line: Int) = line in breakable
         override fun hyphenated(line: Int) = line in hyphens
     }
 
@@ -55,6 +58,13 @@ class FitterTest {
         assertTrue(Fitter.acceptable("Hello world", FakeLines(10f, listOf(6, 11)), 100f, allowForced = false))
         assertTrue(Fitter.acceptable("Nord-Süd", FakeLines(10f, listOf(5, 8)), 100f, allowForced = false))
         assertTrue(Fitter.acceptable("Haus­tür", FakeLines(10f, listOf(5, 8), hyphens = setOf(0)), 100f, allowForced = false))
+    }
+
+    @Test
+    fun `a script without spaces breaks where its rules allow it, but no line begins with a dash`() {
+        assertFalse(Fitter.acceptable("请帮我叫救护车", FakeLines(10f, listOf(4, 7)), 100f, allowForced = false))
+        assertTrue(Fitter.acceptable("请帮我叫救护车", FakeLines(10f, listOf(4, 7), breakable = setOf(0)), 100f, allowForced = false))
+        assertFalse(Fitter.acceptable("救护车—请", FakeLines(10f, listOf(3, 5), breakable = setOf(0)), 100f, allowForced = false))
     }
 
     @Test
@@ -116,5 +126,14 @@ class FitterTest {
         val fit = Fitter.fit(word, 50f, 10f, 50f, hyphenation = true, monospace(word, 1000f))
         assertTrue(fit.sizePx >= 10f)
         assertFalse(fit.hyphenate)
+    }
+
+    @Test
+    fun `a text too long for the smallest size gets smaller still rather than cut off`() {
+        val text = "word ".repeat(2000).trim()
+        val breaker = monospace(text, 1000f)
+        val fit = Fitter.fit(text, 500f, 14f, 500f, hyphenation = true, breaker)
+        assertTrue("${fit.sizePx}", fit.sizePx < 14f)
+        assertTrue(breaker.lines(fit.sizePx, false).height <= 500f)
     }
 }

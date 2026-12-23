@@ -75,7 +75,8 @@ fun SettingsScreen(settings: Settings, hasRecent: Boolean, onBack: () -> Unit) {
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp),
+                .padding(padding)
+                .padding(bottom = 24.dp),
         ) {
             // Applying it recreates the activity in the new mode
             Choice(
@@ -134,7 +135,7 @@ fun SettingsScreen(settings: Settings, hasRecent: Boolean, onBack: () -> Unit) {
                 colors = ListItemDefaults.colors(headlineColor = clearColor, leadingIconColor = clearColor),
                 modifier = Modifier.clickable(enabled = hasRecent, role = Role.Button) { confirmClear = true },
             ) {
-                Text(stringResource(R.string.clear_recent))
+                Text(stringResource(R.string.clear))
             }
 
             Text(
@@ -149,7 +150,7 @@ fun SettingsScreen(settings: Settings, hasRecent: Boolean, onBack: () -> Unit) {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.clear_recent)) },
+            title = { Text(stringResource(R.string.clear)) },
             text = { Text(stringResource(R.string.clear_recent_confirm)) },
             confirmButton = { TextButton(onClick = { Store.clearRecent(); confirmClear = false }) { Text(stringResource(R.string.clear)) } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } },

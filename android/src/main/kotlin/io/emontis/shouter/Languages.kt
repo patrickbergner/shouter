@@ -11,7 +11,7 @@ import java.util.Locale
 /**
  * Which language a text is hyphenated in. AUTO tries, in this order:
  * 1. on-device language detection, when it is confident
- * 2. the keyboard's language when the text was typed
+ * 2. the keyboard's language when the text was last shown or saved
  * 3. the fallback of the settings, or the app's own language
  */
 object Languages {

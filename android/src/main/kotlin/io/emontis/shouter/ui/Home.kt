@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,11 +51,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +65,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +88,7 @@ import io.emontis.shouter.export.Export
 import io.emontis.shouter.export.Format
 import io.emontis.shouter.plain
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * The pinned entries at the top, then the editor, then the recent entries. A tap on an entry shows
@@ -98,10 +103,11 @@ fun HomeScreen(data: Data, editor: EditorState, onSettings: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     var naming by remember { mutableStateOf<Naming?>(null) }
     var exporting by remember { mutableStateOf<Item?>(null) }
-    var saving by remember { mutableStateOf<Saving?>(null) }
     val removed = stringResource(R.string.removed)
+    val discarded = stringResource(R.string.discarded)
     val undo = stringResource(R.string.undo)
     val share = stringResource(R.string.share)
+    val shareFailed = stringResource(R.string.export_share_failed)
     val saved = stringResource(R.string.export_saved)
     val saveFailed = stringResource(R.string.export_save_failed)
     val sketch = stringResource(R.string.sketch)
@@ -112,9 +118,14 @@ fun HomeScreen(data: Data, editor: EditorState, onSettings: () -> Unit) {
         if (editor.editing != null && editingEntry == null) editor.stopEditing()
     }
 
-    fun show(item: Item) {
-        Store.record(item)
-        context.startActivity(ShowActivity.intent(context, item))
+    fun show(item: Item) = context.startActivity(ShowActivity.intent(context, Store.record(item)))
+
+    /** Says what just went away; Undo brings it back through [restore] */
+    fun offerUndo(message: String, duration: SnackbarDuration, restore: () -> Unit) {
+        snackbar.currentSnackbarData?.dismiss()
+        scope.launch {
+            if (snackbar.showSnackbar(message, actionLabel = undo, duration = duration) == SnackbarResult.ActionPerformed) restore()
+        }
     }
 
     /** Shows the entry; the editor takes it too, unless it is in a session or holds a text that is not in the list yet */
@@ -125,19 +136,22 @@ fun HomeScreen(data: Data, editor: EditorState, onSettings: () -> Unit) {
         if (held == null || data.entry(held) != null) editor.load(entry.item)
     }
 
+    /** Starts a session for the entry, unless it is being edited already; changes to another entry that were not saved yet can be brought back */
     fun edit(entry: Entry) {
-        editor.startEditing(entry)
+        val session = editor.editing
+        if (session?.entryId != entry.id) {
+            val draft = editor.toDraft()
+            val changed = editingEntry != null && editor.item(null)?.sameAs(editingEntry.item) != true
+            editor.startEditing(entry)
+            if (session != null && changed) offerUndo(discarded, SnackbarDuration.Long) { editor.resumeEditing(session, draft) }
+        }
         scope.launch { list.animateScrollToItem(EDITOR_INDEX) }
     }
 
     fun remove(entry: Entry) {
         val index = data.entries.indexOf(entry)
         Store.remove(entry.id)
-        snackbar.currentSnackbarData?.dismiss()
-        scope.launch {
-            val result = snackbar.showSnackbar(removed, actionLabel = undo, duration = SnackbarDuration.Short)
-            if (result == SnackbarResult.ActionPerformed) Store.restore(entry, index)
-        }
+        offerUndo(removed, SnackbarDuration.Short) { Store.restore(entry, index) }
     }
 
     val actions = EntryActions(
@@ -152,6 +166,8 @@ fun HomeScreen(data: Data, editor: EditorState, onSettings: () -> Unit) {
     )
 
     Scaffold(
+        // Above the keyboard as a whole, so the field being typed into scrolls into view and a snackbar is not covered
+        Modifier.background(MaterialTheme.colorScheme.background).imePadding(),
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
@@ -164,11 +180,7 @@ fun HomeScreen(data: Data, editor: EditorState, onSettings: () -> Unit) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = list,
-            contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp,
-                top = padding.calculateTopPadding() + 4.dp,
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
+            contentPadding = padding + PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "pinned") {
@@ -196,6 +208,7 @@ fun HomeScreen(data: Data, editor: EditorState, onSettings: () -> Unit) {
                         }
                     },
                     onCancel = { editor.stopEditing() },
+                    onDiscard = { restore -> offerUndo(discarded, SnackbarDuration.Long, restore) },
                 )
             }
             item(key = "recent-title") {
@@ -215,7 +228,11 @@ fun HomeScreen(data: Data, editor: EditorState, onSettings: () -> Unit) {
     naming?.let { n ->
         NameDialog(
             title = stringResource(if (n is Naming.Pin) R.string.pin else R.string.rename),
-            initial = (n as? Naming.Rename)?.entry?.name.orEmpty(),
+            // Pinning again starts with the name the entry had when it was pinned before
+            initial = when (n) {
+                is Naming.Pin -> data.entry(n.item)
+                is Naming.Rename -> n.entry
+            }?.name.orEmpty(),
             onDismiss = { naming = null },
             onSave = { name ->
                 when (n) {
@@ -227,42 +244,40 @@ fun HomeScreen(data: Data, editor: EditorState, onSettings: () -> Unit) {
         )
     }
 
-    // Saving: the user picks a file for a single text or sketch, a folder for the files of a sequence
-    fun saved(ok: Boolean) {
-        scope.launch { snackbar.showSnackbar(if (ok) saved else saveFailed) }
+    // Saving: the user picks a file for a single text or sketch, a folder for the files of a sequence. They are rendered before
+    // that, and their paths outlive the activity, which the system may restart while the picker is open.
+    var saving by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    fun save(copy: suspend (List<File>) -> Boolean) {
+        val files = saving.map(::File)
+        scope.launch { snackbar.showSnackbar(if (files.isNotEmpty() && copy(files)) saved else saveFailed) }
     }
     val pickFile = rememberLauncherForActivityResult(CreateFile()) { uri ->
-        val s = saving ?: return@rememberLauncherForActivityResult
-        saving = null
-        if (uri != null) scope.launch { saved(Export.saveFile(context, s.item, data.foreground, s.background(data), s.format, data.settings, uri)) }
+        if (uri != null) save { Export.saveFile(context, it.single(), uri) }
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        val s = saving ?: return@rememberLauncherForActivityResult
-        saving = null
-        if (uri != null) scope.launch { saved(Export.saveToFolder(context, s.item, data.foreground, s.background(data), s.format, data.settings, uri)) }
+        if (uri != null) save { Export.saveToFolder(context, it, uri) }
     }
 
     exporting?.let { item ->
+        /** Renders the item's files and passes them on, or says [failure] */
+        fun export(format: Format, solid: Boolean, failure: String, use: (List<File>) -> Unit) {
+            exporting = null
+            scope.launch {
+                val files = Export.render(context, item, data.foreground, if (solid) data.background else null, format, data.settings)
+                if (files != null) use(files) else snackbar.showSnackbar(failure)
+            }
+        }
         ExportDialog(
             onDismiss = { exporting = null },
-            onShare = { format, solid ->
-                exporting = null
-                scope.launch {
-                    Export.share(context, item, data.foreground, if (solid) data.background else null, format, data.settings, share)
-                }
-            },
+            onShare = { format, solid -> export(format, solid, shareFailed) { Export.share(context, it, format, share) } },
             onSave = { format, solid ->
-                exporting = null
-                saving = Saving(item, format, solid)
-                if (item.isSequence) pickFolder.launch(null) else pickFile.launch(format.mime to Export.names(item, format).single())
+                export(format, solid, saveFailed) { files ->
+                    saving = files.map { it.path }
+                    if (item.isSequence) pickFolder.launch(null) else pickFile.launch(format.mime to files.single().name)
+                }
             },
         )
     }
-}
-
-/** What to save while the user picks where to */
-private class Saving(val item: Item, val format: Format, val solid: Boolean) {
-    fun background(data: Data): Int? = if (solid) data.background else null
 }
 
 /** Asks where to save one file, given its type and the name to suggest */
@@ -294,8 +309,8 @@ private class EntryActions(
     val remove: (Entry) -> Unit,
 )
 
-/** An entry's label: its name, or else its first text, or [sketch] when it starts with one */
-private fun label(entry: Entry, sketch: String): String = entry.name ?: when (val first = entry.item.steps.first()) {
+/** An entry's label: its name if it is pinned, or else its first text, or [sketch] when it starts with one */
+private fun label(entry: Entry, sketch: String): String = entry.name?.takeIf { entry.pinned } ?: when (val first = entry.item.steps.first()) {
     is Step.Text -> first.text.plain().replace('\n', ' ')
     is Step.Sketch -> sketch
 }
@@ -330,11 +345,12 @@ private fun PinnedChip(entry: Entry, foreground: Int, background: Int, first: Bo
     var menu by remember { mutableStateOf(false) }
     val steps = entry.item.steps.size
     val sketch = entry.item.steps.first() as? Step.Sketch
+    val shape = RoundedCornerShape(12.dp)
     Box {
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = shape,
             color = MaterialTheme.colorScheme.secondaryContainer,
-            modifier = Modifier.combinedClickable(
+            modifier = Modifier.clip(shape).combinedClickable(
                 onClick = { actions.show(entry) },
                 onLongClick = { menu = true },
                 onLongClickLabel = stringResource(R.string.options),
@@ -361,7 +377,9 @@ private fun PinnedChip(entry: Entry, foreground: Int, background: Int, first: Bo
 @Composable
 private fun RecentRow(entry: Entry, foreground: Int, background: Int, actions: EntryActions) {
     var menu by remember { mutableStateOf(false) }
-    val state = rememberSwipeToDismissBoxState()
+    // Not rememberSwipeToDismissBoxState(): the list would keep its state for the entry, and Undo would bring the row back swiped away
+    val threshold = SwipeToDismissBoxDefaults.positionalThreshold
+    val state = remember { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
     val sketch = entry.item.steps.first() as? Step.Sketch
     SwipeToDismissBox(
         state = state,
@@ -405,10 +423,28 @@ private fun EntryMenu(entry: Entry, expanded: Boolean, first: Boolean, last: Boo
             onClick = then { actions.edit(entry) },
         )
         if (entry.pinned) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.unpin)) }, onClick = then { actions.unpin(entry) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = then { actions.rename(entry) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.move_left)) }, enabled = !first, onClick = then { actions.move(entry, -1) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.move_right)) }, enabled = !last, onClick = then { actions.move(entry, 1) })
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.unpin)) },
+                leadingIcon = { Icon(Icons.Unpin, null) },
+                onClick = then { actions.unpin(entry) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.rename)) },
+                leadingIcon = { Icon(Icons.Rename, null) },
+                onClick = then { actions.rename(entry) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.move_left)) },
+                leadingIcon = { Icon(Icons.Left, null) },
+                enabled = !first,
+                onClick = then { actions.move(entry, -1) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.move_right)) },
+                leadingIcon = { Icon(Icons.Right, null) },
+                enabled = !last,
+                onClick = then { actions.move(entry, 1) },
+            )
         } else {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.pin)) },

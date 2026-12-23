@@ -10,10 +10,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.emontis.shouter.ui.Editing
 import io.emontis.shouter.ui.EditorState
 import io.emontis.shouter.ui.HomeScreen
 import io.emontis.shouter.ui.SettingsScreen
@@ -26,19 +26,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             ShouterTheme {
                 val data by Store.data.collectAsStateWithLifecycle()
-                // The editor starts from the saved draft and saves every change back to it; an editing
-                // session survives a recreation but not a cold start
-                val editing = rememberSaveable(stateSaver = Editing.Saver) { mutableStateOf<Editing?>(null) }
-                val editor = remember { EditorState(Store.data.value.draft, editing) }
+                // The editor starts from the saved draft and editing session, and saves every change back to them
+                val editor = remember { Store.data.value.let { EditorState(it.draft, it.editing) } }
                 LaunchedEffect(editor) {
-                    snapshotFlow { editor.toDraft() }.collect { Store.setDraft(it) }
+                    snapshotFlow { editor.toDraft() to editor.editing }.collect { (draft, editing) -> Store.setDraft(draft, editing) }
                 }
                 var settings by rememberSaveable { mutableStateOf(false) }
                 BackHandler(enabled = settings) { settings = false }
+                // Keeps where the main window was scrolled to while the settings are open
+                val states = rememberSaveableStateHolder()
                 if (settings) {
                     SettingsScreen(data.settings, hasRecent = data.recent.isNotEmpty(), onBack = { settings = false })
                 } else {
-                    HomeScreen(data, editor, onSettings = { settings = true })
+                    states.SaveableStateProvider("home") { HomeScreen(data, editor, onSettings = { settings = true }) }
                 }
             }
         }

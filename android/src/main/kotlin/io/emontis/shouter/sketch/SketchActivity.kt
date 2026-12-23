@@ -7,7 +7,7 @@ import android.os.Bundle
 import android.view.RoundedCorner
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.ActivityResult
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,15 +21,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -41,7 +43,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke as StrokeStyle
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
@@ -52,7 +53,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.emontis.shouter.AppJson
 import io.emontis.shouter.R
 import io.emontis.shouter.Step
 import io.emontis.shouter.Store
@@ -64,36 +64,42 @@ import io.emontis.shouter.ui.Icons
 /**
  * The full screen to draw on, in the chosen colors, so a sketch is made exactly where it will show.
  * It is the one place a finger on the screen does something, hence the dashed edge: this is not
- * the screen to hold out to someone. Done hands the sketch back to the editor; Back or X drop it.
+ * the screen to hold out to someone. Done hands the sketch back to the editor; Back or X drop it,
+ * and the editor offers to undo that.
  */
 class SketchActivity : ComponentActivity() {
-    companion object {
-        private const val EXTRA_SKETCH = "sketch"
-
-        /** Opens the screen on [sketch], or blank */
-        fun intent(context: Context, sketch: Step.Sketch?): Intent = Intent(context, SketchActivity::class.java).apply {
-            if (sketch != null) putExtra(EXTRA_SKETCH, AppJson.encodeToString(Step.Sketch.serializer(), sketch))
+    /**
+     * Opens the screen on a sketch, or blank, and returns what was drawn. The app's data carries the sketch both ways, not the
+     * intents: those can be too small for many strokes, and the data also outlasts a restart of the screen while drawing.
+     */
+    class Draw : ActivityResultContract<Step.Sketch?, Drawn>() {
+        override fun createIntent(context: Context, input: Step.Sketch?): Intent {
+            Store.setSketch(input)
+            return Intent(context, SketchActivity::class.java)
         }
 
-        /** The sketch a result of this screen carries; null when it was cancelled */
-        fun result(result: ActivityResult): Step.Sketch? {
-            if (result.resultCode != Activity.RESULT_OK) return null
-            return result.data?.getStringExtra(EXTRA_SKETCH)?.let { runCatching { AppJson.decodeFromString(Step.Sketch.serializer(), it) }.getOrNull() }
+        override fun parseResult(resultCode: Int, intent: Intent?): Drawn {
+            val sketch = Store.data.value.sketch
+            Store.setSketch(null)
+            return Drawn(sketch, done = resultCode == Activity.RESULT_OK)
         }
     }
 
+    /** What was on the screen when it closed, and whether Done closed it, not Back or X */
+    class Drawn(val sketch: Step.Sketch?, val done: Boolean)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val initial = intent.getStringExtra(EXTRA_SKETCH)?.let { runCatching { AppJson.decodeFromString(Step.Sketch.serializer(), it) }.getOrNull() }
         val data = Store.data.value
         setUpFullScreen(data.background, data.settings.fullBrightness)
         setContent {
             SketchScreen(
-                initial = initial,
+                initial = data.sketch,
                 foreground = data.foreground,
                 background = data.background,
-                onDone = { sketch ->
-                    setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_SKETCH, AppJson.encodeToString(Step.Sketch.serializer(), sketch)))
+                onChange = Store::setSketch,
+                onDone = {
+                    setResult(Activity.RESULT_OK)
                     finish()
                 },
                 onCancel = ::finish,
@@ -107,19 +113,26 @@ class SketchActivity : ComponentActivity() {
     }
 }
 
+/** The drawing screen; [onChange] gets the sketch after every change to it */
 @Composable
-private fun SketchScreen(initial: Step.Sketch?, foreground: Int, background: Int, onDone: (Step.Sketch) -> Unit, onCancel: () -> Unit) {
+private fun SketchScreen(initial: Step.Sketch?, foreground: Int, background: Int, onChange: (Step.Sketch) -> Unit, onDone: () -> Unit, onCancel: () -> Unit) {
     val fg = Color(foreground)
     var screen by remember { mutableStateOf(IntSize.Zero) }
-    // Strokes in the frame of this screen, height 1; the initial sketch is fitted into it once the size is known
-    val strokes = remember { mutableStateListOf<Stroke>() }
-    var loaded by remember { mutableStateOf(initial == null) }
+    // The strokes lie in a frame of height 1 and this width: the initial sketch's, or the screen the first stroke is drawn on.
+    // When the screen changes its shape, as a tablet's does when turned, the frame stays and is fitted into it.
+    var aspect by remember { mutableFloatStateOf(initial?.aspect ?: 1f) }
+    val strokes = remember { initial?.strokes.orEmpty().toMutableStateList() }
     // The stroke under the finger, in px; the version makes the canvas follow its points
     val live = remember { mutableListOf<Float>() }
     var version by remember { mutableIntStateOf(0) }
     var drawing by remember { mutableStateOf(false) }
     // What Clear took away, so Undo can bring it back
     var cleared by remember { mutableStateOf<List<Stroke>?>(null) }
+
+    /** Where the frame lies on a screen of this size: all over it as long as nothing is drawn */
+    fun frame(width: Float, height: Float) = if (strokes.isEmpty()) Placement(height, 0f, 0f) else Strokes.fit(aspect, width, height)
+
+    fun changed() = onChange(Strokes.framed(Step.Sketch(aspect, strokes.toList()), screen.width.toFloat(), screen.height.toFloat()))
 
     val view = LocalView.current
     val corner = remember {
@@ -132,18 +145,9 @@ private fun SketchScreen(initial: Step.Sketch?, foreground: Int, background: Int
         Canvas(
             Modifier
                 .fillMaxSize()
-                .onSizeChanged { size ->
-                    screen = size
-                    if (!loaded && initial != null && size != IntSize.Zero) {
-                        val placement = Strokes.fit(initial.aspect, size.width.toFloat(), size.height.toFloat())
-                        strokes.addAll(initial.strokes.map { stroke ->
-                            Stroke(stroke.width * placement.scale / size.height, stroke.points.mapIndexed { i, v ->
-                                if (i % 2 == 0) (placement.left + v * placement.scale) / size.height else (placement.top + v * placement.scale) / size.height
-                            })
-                        })
-                        loaded = true
-                    }
-                }
+                .onSizeChanged { screen = it }
+                // A line may start at the very edge, where a swipe would otherwise be the system's Back gesture
+                .systemGestureExclusion()
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         // The first finger draws; any other that comes down meanwhile is a rest, not a line
@@ -161,21 +165,27 @@ private fun SketchScreen(initial: Step.Sketch?, foreground: Int, background: Int
                                 change.consume()
                                 version++
                             }
-                            if (change.changedToUp()) break
+                            // Not changedToUp(), which does not see a finger lifted while it moves (consumed above) or a touch the system takes away
+                            if (!change.pressed) break
                         }
-                        strokes.add(Strokes.stroke(live.toFloatArray(), size.height.toFloat()))
+                        val stroke = Strokes.stroke(live.toFloatArray(), frame(size.width.toFloat(), size.height.toFloat()))
+                        if (strokes.isEmpty()) aspect = size.width.toFloat() / size.height
+                        strokes.add(stroke)
                         cleared = null
                         live.clear()
                         drawing = false
                         version++
+                        changed()
                     }
                 },
         ) {
             version
+            val frame = frame(size.width, size.height)
             drawIntoCanvas { canvas ->
-                SketchRenderer.draw(canvas.nativeCanvas, strokes, Placement(size.height, 0f, 0f), foreground)
+                SketchRenderer.draw(canvas.nativeCanvas, strokes, frame, foreground)
                 if (live.isNotEmpty()) {
-                    canvas.nativeCanvas.drawPath(SketchRenderer.path(live, Placement(1f, 0f, 0f)), SketchRenderer.paint(foreground, Strokes.WIDTH * size.height))
+                    val pen = Strokes.WIDTH * frame.scale
+                    canvas.nativeCanvas.drawPath(SketchRenderer.path(live, Placement(1f, 0f, 0f), pen), SketchRenderer.paint(foreground, pen))
                 }
             }
             // The dashed edge follows the screen's own corners, a little inside them
@@ -203,15 +213,15 @@ private fun SketchScreen(initial: Step.Sketch?, foreground: Int, background: Int
                 Tool(Icons.Close, stringResource(R.string.cancel), fg, onClick = onCancel)
                 Tool(Icons.Undo, stringResource(R.string.undo), fg, enabled = strokes.isNotEmpty() || cleared != null) {
                     if (strokes.isEmpty()) cleared?.let { strokes.addAll(it); cleared = null } else strokes.removeAt(strokes.lastIndex)
+                    changed()
                 }
                 Tool(Icons.Delete, stringResource(R.string.clear), fg, enabled = strokes.isNotEmpty()) {
                     cleared = strokes.toList()
                     strokes.clear()
+                    changed()
                 }
             }
-            Tool(Icons.Check, stringResource(R.string.done), fg, enabled = strokes.isNotEmpty(), modifier = Modifier.align(Alignment.TopEnd)) {
-                onDone(Step.Sketch(screen.width.toFloat() / screen.height, strokes.toList()))
-            }
+            Tool(Icons.Check, stringResource(R.string.done), fg, enabled = strokes.isNotEmpty(), modifier = Modifier.align(Alignment.TopEnd), onClick = onDone)
         }
     }
 }

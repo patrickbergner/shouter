@@ -1,7 +1,6 @@
 package io.emontis.shouter.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,7 +53,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -73,6 +72,11 @@ import kotlinx.coroutines.withContext
 /** A sketch cell made before it is drawn: shown empty until the drawing screen fills it */
 private val BlankSketch = Step.Sketch(16f / 9f, emptyList())
 
+private val TextKeyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+
+/** A longer text scrolls inside its field; without a limit, a pasted one could grow taller than Compose can lay out */
+private val TextLines = TextFieldLineLimits.MultiLine(maxHeightInLines = 10)
+
 /** The step or sequence, its language, what to do with it, and the colors */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,18 +95,23 @@ fun Editor(
     onExport: () -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
+    /** A drawing was closed without keeping it; restore keeps it after all */
+    onDiscard: (restore: () -> Unit) -> Unit,
 ) {
-    val context = LocalContext.current
     val hasContent = editor.item(null) != null
 
     // The drawing screen draws for one cell at a time; its index outlives the activity, the screen does too
     var sketching by rememberSaveable { mutableIntStateOf(-1) }
-    val drawing = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        SketchActivity.result(result)?.let { editor.setSketch(sketching, it) }
+    val drawing = rememberLauncherForActivityResult(SketchActivity.Draw()) { drawn ->
+        val cell = editor.cells.getOrNull(sketching)
+        val sketch = drawn.sketch
+        if (cell != null && sketch != null && sketch.strokes.isNotEmpty() && sketch != cell.sketch) {
+            if (drawn.done) cell.sketch = sketch else onDiscard { cell.sketch = sketch }
+        }
     }
     fun openSketch(index: Int) {
         sketching = index
-        drawing.launch(SketchActivity.intent(context, editor.cells.getOrNull(index)?.sketch?.takeIf { it.strokes.isNotEmpty() }))
+        drawing.launch(editor.cells[index].sketch?.takeIf { it.strokes.isNotEmpty() })
     }
 
     // Lighter than a card's default, so the tonal buttons inside stand out from it in light mode too
@@ -126,30 +135,34 @@ fun Editor(
 
             if (editor.sequence) {
                 editor.cells.forEachIndexed { index, cell ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val sketch = cell.sketch
-                        if (sketch != null) {
-                            SketchField(sketch, foreground, background, Modifier.weight(1f).height(72.dp), onEdit = { openSketch(index) })
-                        } else {
-                            OutlinedTextField(
-                                state = cell.state,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .onFocusChanged { if (it.isFocused) editor.current = index },
-                                label = { Text(stringResource(R.string.step_label, index + 1)) },
-                                outputTransformation = ShowBreakPoints,
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            )
-                        }
-                        Column {
-                            IconButton(onClick = { editor.moveCell(index, -1) }, enabled = index > 0, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Up, stringResource(R.string.move_up))
+                    // The key keeps the cursor with its text when the steps move
+                    key(cell.id) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val sketch = cell.sketch
+                            if (sketch != null) {
+                                SketchField(sketch, foreground, background, Modifier.weight(1f).height(72.dp), onEdit = { openSketch(index) })
+                            } else {
+                                OutlinedTextField(
+                                    state = cell.state,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .onFocusChanged { if (it.isFocused) editor.current = index },
+                                    label = { Text(stringResource(R.string.step_label, index + 1)) },
+                                    outputTransformation = ShowBreakPoints,
+                                    keyboardOptions = TextKeyboard,
+                                    lineLimits = TextLines,
+                                )
                             }
-                            IconButton(onClick = { editor.moveCell(index, 1) }, enabled = index < editor.cells.lastIndex, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Down, stringResource(R.string.move_down))
+                            Column {
+                                IconButton(onClick = { editor.moveCell(index, -1) }, enabled = index > 0, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Up, stringResource(R.string.move_up))
+                                }
+                                IconButton(onClick = { editor.moveCell(index, 1) }, enabled = index < editor.cells.lastIndex, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Down, stringResource(R.string.move_down))
+                                }
                             }
+                            IconButton(onClick = { editor.removeCell(index) }) { Icon(Icons.Delete, stringResource(R.string.remove_step)) }
                         }
-                        IconButton(onClick = { editor.removeCell(index) }) { Icon(Icons.Delete, stringResource(R.string.remove_step)) }
                     }
                 }
                 FlowRow {
@@ -174,8 +187,8 @@ fun Editor(
                             .onFocusChanged { if (it.isFocused) editor.current = 0 },
                         placeholder = { Text(stringResource(R.string.text_hint)) },
                         outputTransformation = ShowBreakPoints,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
-                        onKeyboardAction = KeyboardActionHandler { if (hasContent) onShow() },
+                        keyboardOptions = TextKeyboard,
+                        lineLimits = TextLines,
                         textStyle = MaterialTheme.typography.titleLarge,
                     )
                 }
@@ -197,7 +210,7 @@ fun Editor(
                         IconLabel(Icons.Edit, stringResource(R.string.edit_sketch))
                     }
                     if (!editor.sequence) {
-                        TextButton(onClick = { editor.setSketch(0, null) }) { Text(stringResource(R.string.text_instead)) }
+                        TextButton(onClick = { current.sketch = null }) { Text(stringResource(R.string.text_instead)) }
                     }
                 }
             }
@@ -306,7 +319,7 @@ private fun SketchField(sketch: Step.Sketch, foreground: Int, background: Int, m
     }
 }
 
-/** The item's language; on Auto it names what detection settles on once typing pauses */
+/** The item's language; on Auto it names what detection settles on once typing pauses. Moot without hyphenation, as in the settings. */
 @Composable
 private fun LanguageChip(editor: EditorState, settings: Settings) {
     val context = LocalContext.current
@@ -327,7 +340,7 @@ private fun LanguageChip(editor: EditorState, settings: Settings) {
         name(editor.resolved)?.let { stringResource(R.string.language_auto_detected, it) } ?: stringResource(R.string.language_auto)
     } else name(editor.language)!!
     Box {
-        FilterChip(selected = editor.language != Language.AUTO, onClick = { open = true }, label = { Text(label) })
+        FilterChip(selected = editor.language != Language.AUTO, onClick = { open = true }, label = { Text(label) }, enabled = settings.hyphenation)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (l in Language.entries) {
                 DropdownMenuItem(

@@ -5,6 +5,7 @@ import io.emontis.shouter.fit.Box
 import io.emontis.shouter.fit.Fitter
 import io.emontis.shouter.fit.StaticLines
 import io.emontis.shouter.fit.Typesetter
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,5 +57,40 @@ class TypesetterTest {
         val text = "Schifffahrts­gesellschaftskapitän"
         val (typeset, shown) = lines(text, Locale.GERMANY, hyphenation = false)
         assertTrue("not split at the soft hyphen: $shown", typeset.layout.lineCount == 2 && shown[0].endsWith("­"))
+    }
+
+    @Test
+    fun aLineThatEndsAtASpaceHasNoHyphen() {
+        // What an SVG draws at the end of a line follows from this
+        val (typeset, shown) = lines("Sorry, I can't speak. I would like a loaf of bread, please.", Locale.US)
+        assertTrue("on one line: $shown", typeset.layout.lineCount > 1)
+        for (line in 0 until typeset.layout.lineCount) assertFalse("hyphen after line $line of $shown", StaticLines(typeset.layout).hyphenated(line))
+    }
+
+    @Test
+    fun aScriptWithoutSpacesUsesSeveralLines() {
+        for (text in listOf("我不能说话，请帮我叫救护车。谢谢你的帮助！", "声が出ません。筆談をお願いします。", "ฉันพูดไม่ได้กรุณาเรียกรถพยาบาล", "😀👍🏽❤️😀👍🏽❤️😀👍🏽❤️")) {
+            val (typeset, shown) = lines(text, Locale.US)
+            assertTrue("on one line: $shown", typeset.layout.lineCount > 1)
+            assertTrue("$shown", Fitter.acceptable(text, StaticLines(typeset.layout), box.innerHeight, allowForced = false))
+        }
+    }
+
+    @Test
+    fun aWordStaysWholeWhereOnlyTheRulesWouldSplitIt() {
+        // Narrow and high, so splitting would make them bigger: Unicode allows it before an acute accent, typed for an apostrophe, and within Korean words
+        val tall = Box(400, 2400, 16f, 16f)
+        for (text in listOf("geht´s", "안녕하세요")) {
+            val typeset = Typesetter.typeset(text, tall, Locale.GERMANY, true, 40f)
+            assertEquals(text, 1, typeset.layout.lineCount)
+        }
+        assertTrue(Typesetter.typeset("救护车", tall, Locale.GERMANY, true, 40f).layout.lineCount > 1)
+    }
+
+    @Test
+    fun aVeryLongTextIsShownWhole() {
+        val (typeset, _) = lines("Everything I have wanted to tell you for a long time. ".repeat(100), Locale.US)
+        assertTrue("${typeset.fit}", typeset.fit.sizePx < 40f)
+        assertTrue("cut off", typeset.layout.height <= box.innerHeight)
     }
 }

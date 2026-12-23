@@ -3,6 +3,7 @@ package io.emontis.shouter
 import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
+import androidx.core.util.tryWrite
 import io.emontis.shouter.fit.Fitter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,10 +17,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.UUID
 
-/** The one JSON form of the app's data: the file, the intents between the activities */
-val AppJson = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+/** The JSON form of the app's data. A value it does not know becomes the default where there is one, rather than making the whole file unreadable */
+private val AppJson = Json { ignoreUnknownKeys = true; encodeDefaults = false; coerceInputValues = true }
 
 /** The language a text is hyphenated in; AUTO detects it when shown */
 @Serializable
@@ -53,7 +55,7 @@ data class Stroke(val width: Float, val points: List<Float>)
 data class Item(
     val steps: List<Step>,
     val language: Language = Language.AUTO,
-    /** The keyboard's language when the text was typed, AUTO's second guess after detection */
+    /** The keyboard's language when the text was last shown or saved, AUTO's second guess after detection */
     val keyboardLanguage: String? = null,
 ) {
     val isSequence: Boolean get() = steps.size > 1
@@ -85,9 +87,19 @@ data class Entry(
 @Serializable
 data class Draft(
     val sequence: Boolean = false,
+    /** Outside a sequence the first one alone is in use; any others are the sequence it was joined from, kept for changing back */
     val steps: List<Step> = listOf(Step.Text("")),
     val language: Language = Language.AUTO,
+    /** The texts that sketches sit over, by the step's index: taking the sketch away brings the text back */
+    val covered: Map<Int, String> = emptyMap(),
 )
+
+/**
+ * An entry being edited: Save writes the editor's content to it, and both Save and Cancel bring the editor back to
+ * [previous], what it held before.
+ */
+@Serializable
+data class Editing(val entryId: String, val previous: Draft)
 
 /** Light or dark main window; AUTO follows the system. The full screen has its own colors either way. */
 @Serializable
@@ -110,6 +122,10 @@ data class Data(
     val foreground: Int = 0xFFFFFFFF.toInt(),
     val background: Int = 0xFF000000.toInt(),
     val draft: Draft = Draft(),
+    /** The session while an entry is edited, null otherwise */
+    val editing: Editing? = null,
+    /** What the drawing screen holds while it is open, so that no stroke is lost when the system restarts it */
+    val sketch: Step.Sketch? = null,
     /** Pinned entries first, in the user's order, then the recent ones, newest first */
     val entries: List<Entry> = emptyList(),
     val settings: Settings = Settings(),
@@ -122,14 +138,20 @@ data class Data(
     /** The entry with the same text as [item], whatever keyboard it was typed on */
     fun entry(item: Item): Entry? = entries.firstOrNull { it.item.sameAs(item) }
 
+    /** The entry other than [id] with the same text as [item]: only one of the two can stay */
+    private fun twin(id: String, item: Item): Entry? = entries.firstOrNull { it.id != id && it.item.sameAs(item) }
+
     private fun ordered(pinned: List<Entry>, recent: List<Entry>) = copy(entries = pinned + recent.take(RECENT_LIMIT))
 
-    /** [item] goes to the top of the recent entries, unless it is pinned: then it is a tap away already and nothing changes */
+    /** [item] goes to the top of the recent entries, unless it is pinned: then it is a tap away already and stays where it is */
     fun record(item: Item): Data {
         val existing = entry(item)
-        if (existing?.pinned == true) return this
         val entry = existing?.copy(item = item) ?: Entry(newId(), item)
-        return ordered(pinned, listOf(entry) + recent.filterNot { it.id == entry.id })
+        return when {
+            !entry.pinned -> ordered(pinned, listOf(entry) + recent.filterNot { it.id == entry.id })
+            entry == existing -> this
+            else -> copy(entries = entries.map { if (it.id == entry.id) entry else it })
+        }
     }
 
     /** Pins the entry with [item]'s text, or a new one, at the end of the pinned entries, under [name] if given */
@@ -159,19 +181,32 @@ data class Data(
 
     fun remove(id: String): Data = copy(entries = entries.filterNot { it.id == id })
 
-    /** Puts a removed entry back at [index], or as close to it as the order of pinned before recent allows */
+    /**
+     * Puts a removed entry back at [index], or as close to it as the order of pinned before recent allows. Its text may be
+     * in the list again, shown once more for example: a pinned entry then takes the place of a recent one, and otherwise
+     * nothing is missing.
+     */
     fun restore(entry: Entry, index: Int): Data {
-        val without = remove(entry.id)
+        val twin = twin(entry.id, entry.item)
+        if (twin != null && (twin.pinned || !entry.pinned)) return this
+        val without = copy(entries = entries.filterNot { it.id == entry.id || it.id == twin?.id })
         val pinnedCount = without.pinned.size
         val at = if (entry.pinned) index.coerceIn(0, pinnedCount) else index.coerceIn(pinnedCount, without.entries.size)
         val list = without.entries.toMutableList().apply { add(at, entry) }
         return ordered(list.filter { it.pinned }, list.filterNot { it.pinned })
     }
 
-    /** The entry [id] gets the edited [item]; any other entry that had that same text goes away */
-    fun replaceItem(id: String, item: Item): Data = copy(
-        entries = entries.filterNot { it.id != id && it.item.sameAs(item) }.map { if (it.id == id) it.copy(item = item) else it },
-    )
+    /**
+     * The entry [id] gets the edited [item]. If another entry has that same text, only one of the two stays: the pinned one,
+     * or else the edited one. Of two pinned ones it takes over the name if it has none.
+     */
+    fun replaceItem(id: String, item: Item): Data {
+        val entry = entry(id) ?: return this
+        val twin = twin(id, item)
+        if (twin != null && twin.pinned && !entry.pinned) return remove(id)
+        val edited = entry.copy(item = item, name = entry.name ?: twin?.takeIf { it.pinned }?.name)
+        return copy(entries = entries.filterNot { it.id == twin?.id }.map { if (it.id == id) edited else it })
+    }
 
     fun clearRecent(): Data = copy(entries = pinned)
 
@@ -180,7 +215,7 @@ data class Data(
     companion object {
         const val RECENT_LIMIT = 100
 
-        fun decode(text: String): Data = AppJson.decodeFromString(serializer(), text)
+        fun decode(text: String): Data = AppJson.decodeFromString(serializer(), text).let { it.copy(settings = it.settings.normalized()) }
 
         private fun newId() = UUID.randomUUID().toString()
 
@@ -204,10 +239,13 @@ object Store {
         file = AtomicFile(File(context.filesDir, "shouter.json"))
         state.value = try {
             Data.decode(String(file.readFully(), Charsets.UTF_8))
-        } catch (_: java.io.FileNotFoundException) {
+        } catch (_: FileNotFoundException) {
             Data()
         } catch (e: Exception) {
-            Log.e("Shouter", "Unreadable data, starting empty", e)
+            // Put aside, or the first change would write over it
+            val aside = File(context.filesDir, "shouter-unreadable.json")
+            val kept = file.baseFile.renameTo(aside)
+            Log.e("Shouter", "Unreadable data, starting empty" + if (kept) "; it is kept as $aside" else "", e)
             Data()
         }
         scope.launch {
@@ -216,12 +254,9 @@ object Store {
     }
 
     private fun write(data: Data) {
-        val out = file.startWrite()
         try {
-            out.write(data.encode().toByteArray(Charsets.UTF_8))
-            file.finishWrite(out)
+            file.tryWrite { it.write(data.encode().toByteArray(Charsets.UTF_8)) }
         } catch (e: Exception) {
-            file.failWrite(out)
             Log.e("Shouter", "Could not save", e)
         }
     }
@@ -233,11 +268,17 @@ object Store {
 
     fun setColors(foreground: Int, background: Int) = update { it.copy(foreground = foreground, background = background) }
 
-    fun setDraft(draft: Draft) = update { it.copy(draft = draft) }
+    fun setDraft(draft: Draft, editing: Editing?) = update { it.copy(draft = draft, editing = editing) }
 
-    fun setSettings(change: (Settings) -> Settings) = update { it.copy(settings = change(it.settings).normalized()) }
+    fun setSketch(sketch: Step.Sketch?) = update { it.copy(sketch = sketch) }
 
-    fun record(item: Item) = update { it.record(item) }
+    fun setSettings(change: (Settings) -> Settings) = update { it.copy(settings = change(it.settings)) }
+
+    /** Records [item] and returns its entry, pinned or the newest recent one */
+    fun record(item: Item): Entry {
+        update { it.record(item) }
+        return state.value.entry(item)!!
+    }
 
     fun pin(item: Item, name: String?) = update { it.pin(item, name) }
 

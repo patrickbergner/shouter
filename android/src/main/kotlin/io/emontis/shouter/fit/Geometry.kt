@@ -16,7 +16,7 @@ object Geometry {
 
     /**
      * The full screen in landscape at [width]×[height] px. In landscape the display cutout sits at a
-     * long side's middle, where centered text is widest, so the side margins cover the deepest cutout
+     * short side's middle, where centered text is widest, so the side margins cover the deepest cutout
      * on either side, whichever way the phone is turned.
      */
     fun box(width: Int, height: Int, cutout: Int): Box {

@@ -4,6 +4,9 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.text.LineBreaker
+import android.icu.lang.UCharacter
+import android.icu.lang.UProperty
+import android.icu.text.BreakIterator
 import android.os.LocaleList
 import android.text.Layout
 import android.text.StaticLayout
@@ -16,10 +19,13 @@ import java.util.Locale
  * The layout is the one measured, so what was fitted is exactly what shows.
  */
 class Typeset(val layout: StaticLayout, val fit: Fit, val box: Box) {
+    /** Where the text begins in [box]: so that it is centered, or at the top margin when it is so long that its end is cut off */
+    val top: Float get() = box.paddingY + ((box.innerHeight - layout.height) / 2f).coerceAtLeast(0f)
+
     /** Draws the text centered in [box] with [color], the canvas being the full box */
     fun draw(canvas: Canvas, color: Int) {
         layout.paint.color = color
-        canvas.withTranslation(box.paddingX, box.paddingY + (box.innerHeight - layout.height) / 2f) {
+        canvas.withTranslation(box.paddingX, top) {
             layout.draw(this)
         }
     }
@@ -84,6 +90,21 @@ class StaticLines(private val layout: StaticLayout) : Lines {
     override val lineCount: Int get() = layout.lineCount
     override fun lineEnd(line: Int): Int = layout.getLineEnd(line)
 
+    /** Unicode's rules for where a line may end, which the layout follows as long as a word fits the line */
+    private val rules by lazy { BreakIterator.getLineInstance(layout.paint.textLocale).apply { setText(layout.text.toString()) } }
+
+    override fun breakable(line: Int): Boolean {
+        val end = layout.getLineEnd(line)
+        return (unspaced(Character.codePointBefore(layout.text, end)) || unspaced(Character.codePointAt(layout.text, end))) && rules.isBoundary(end)
+    }
+
+    /** Whether a character is of a script written without spaces, or an emoji. Korean is not: it has spaces, and its words stay whole. */
+    private fun unspaced(codePoint: Int): Boolean = when (UCharacter.getIntPropertyValue(codePoint, UProperty.LINE_BREAK)) {
+        UCharacter.LineBreak.IDEOGRAPHIC, UCharacter.LineBreak.CONDITIONAL_JAPANESE_STARTER, UCharacter.LineBreak.COMPLEX_CONTEXT,
+        UCharacter.LineBreak.E_BASE, UCharacter.LineBreak.E_MODIFIER -> true
+        else -> false
+    }
+
     override fun hyphenated(line: Int): Boolean {
         val text = layout.text
         val start = layout.getLineStart(line)
@@ -94,7 +115,8 @@ class StaticLines(private val layout: StaticLayout) : Lines {
         val plain = paint.measureText(text, start, end)
         paint.endHyphenEdit = Paint.END_HYPHEN_EDIT_INSERT_HYPHEN
         val withHyphen = paint.measureText(text, start, end)
-        val actual = layout.getLineWidth(line)
+        // Not getLineWidth(): it includes the space a line may end with, which is about as wide as a hyphen
+        val actual = layout.getLineMax(line)
         return kotlin.math.abs(actual - withHyphen) < kotlin.math.abs(actual - plain)
     }
 }

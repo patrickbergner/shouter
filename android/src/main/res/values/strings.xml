@@ -15,6 +15,7 @@
     <string name="rename">Rename</string>
     <string name="remove">Remove</string>
     <string name="removed">Removed</string>
+    <string name="discarded">Discarded</string>
     <string name="undo">Undo</string>
     <string name="options">Options</string>
 
@@ -44,7 +45,7 @@
     <string name="sketch_instead">Sketch instead</string>
     <string name="text_instead">Text instead</string>
     <string name="edit_sketch">Edit sketch</string>
-    <string name="sketch_empty">Nothing drawn yet. Tap and drag to draw.</string>
+    <string name="sketch_empty">Nothing drawn yet. Tap to draw.</string>
     <string name="sketch_hint">Draw with your finger</string>
     <string name="done">Done</string>
 
@@ -56,11 +57,25 @@
     <string name="background_solid">Solid</string>
     <string name="background_transparent">Transparent</string>
     <string name="share">Share</string>
+    <string name="export_share_failed">Could not share</string>
 
     <string name="text_color">Text</string>
     <string name="background_color">Background</string>
     <string name="swap_colors">Swap</string>
     <string name="custom_color">Custom color</string>
+    <!-- The color swatches, for a screen reader -->
+    <string name="color_white">White</string>
+    <string name="color_black">Black</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_red">Red</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_turquoise">Turquoise</string>
+    <string name="color_green">Green</string>
+    <string name="color_gray">Gray</string>
+    <string name="color_dark_gray">Dark gray</string>
     <string name="low_contrast">Low contrast, hard to read</string>
 
     <string name="show">Show</string>
@@ -89,8 +104,7 @@
     <string name="settings_fallback_language_summary">The language of short texts can sometimes not be detected automatically</string>
     <string name="follow_app_language">Same as app</string>
     <string name="settings_recent">Recent texts</string>
-    <string name="clear_recent">Clear</string>
-    <string name="clear_recent_confirm">All recent texts will be removed.</string>
     <string name="clear">Clear</string>
+    <string name="clear_recent_confirm">All recent texts will be removed.</string>
     <string name="version">Version %1$s</string>
 </resources>

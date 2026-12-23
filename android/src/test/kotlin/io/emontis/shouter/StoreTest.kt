@@ -27,6 +27,15 @@ class StoreTest {
     }
 
     @Test
+    fun `recording a pinned text leaves it in its place, with the keyboard's language of this time`() {
+        val data = Data().pin(item("a"), "A").pin(item("b"), null).record(item("c"))
+        val after = data.record(item("a").copy(keyboardLanguage = "de"))
+        assertEquals(listOf("a", "b", "c"), texts(after))
+        assertEquals("A", after.entries.first().name)
+        assertEquals("de", after.entries.first().item.keyboardLanguage)
+    }
+
+    @Test
     fun `pinning moves a recent entry to the end of the pinned ones and keeps its id`() {
         val before = Data().pin(item("p"), "P").record(item("a")).record(item("b"))
         val id = before.entry(item("a"))!!.id
@@ -85,12 +94,44 @@ class StoreTest {
     }
 
     @Test
+    fun `restoring an entry whose text was shown again meanwhile makes no second one`() {
+        val pinned = Data().pin(item("p"), "P").record(item("a"))
+        val p = pinned.entry(item("p"))!!
+        val restored = pinned.remove(p.id).record(item("p")).restore(p, 0)
+        assertEquals(listOf("p", "a"), texts(restored))
+        assertEquals(p, restored.entries.first())
+
+        val recent = Data().record(item("b")).record(item("a"))
+        val shown = recent.remove(recent.entry(item("b"))!!.id).record(item("b"))
+        assertEquals(shown, shown.restore(recent.entry(item("b"))!!, 1))
+    }
+
+    @Test
     fun `replacing an item drops another entry with the new text`() {
         val data = Data().pin(item("p"), "P").record(item("p edited")).record(item("other"))
         val after = data.replaceItem(data.entry(item("p"))!!.id, item("p edited"))
         assertEquals(listOf("p edited", "other"), texts(after))
         assertEquals("P", after.entries.first().name)
         assertTrue(after.entries.first().pinned)
+    }
+
+    @Test
+    fun `a recent entry edited to a pinned text gives way to the pinned one`() {
+        val data = Data().pin(item("Thanks!"), "Polite").record(item("Thanks")).record(item("other"))
+        val after = data.replaceItem(data.entry(item("Thanks"))!!.id, item("Thanks!"))
+        assertEquals(listOf("Thanks!", "other"), texts(after))
+        assertEquals(data.entries.first(), after.entries.first())
+    }
+
+    @Test
+    fun `of two pinned entries with the same text the edited one stays, and a name does`() {
+        val data = Data().pin(item("a"), null).pin(item("b"), "B").pin(item("c"), "C")
+        val named = data.replaceItem(data.entry(item("a"))!!.id, item("b"))
+        assertEquals(listOf("b", "c"), texts(named))
+        assertEquals("B", named.entries.first().name)
+        val own = data.replaceItem(data.entry(item("c"))!!.id, item("b"))
+        assertEquals(listOf("a", "b"), texts(own))
+        assertEquals("C", own.entries.last().name)
     }
 
     @Test
@@ -116,5 +157,24 @@ class StoreTest {
         assertEquals(2, data.entries.size)
         assertEquals(sketch, data.entries.first().item.steps.first())
         assertEquals(data, Data.decode(data.encode()))
+    }
+
+    @Test
+    fun `a draft, an editing session and a sketch being drawn survive the JSON`() {
+        val sketch = Step.Sketch(2f, listOf(Stroke(0.012f, listOf(0.1f, 0.2f))))
+        val draft = Draft(steps = listOf(sketch), covered = mapOf(0 to "typed before"))
+        val data = Data(draft = draft, editing = Editing("id", Draft(steps = listOf(Step.Text("held")))), sketch = sketch)
+        assertEquals(data, Data.decode(data.encode()))
+    }
+
+    @Test
+    fun `a value that is unknown or means nothing becomes the default instead of costing the file`() {
+        val data = Data.decode(
+            """{"entries": [{"id": "1", "pinned": true, "item": {"steps": [{"type": "text", "text": "a"}], "language": "KLINGON"}}],
+                "settings": {"appearance": "SEPIA", "fallbackLanguage": "AUTO"}}""",
+        )
+        assertEquals(listOf("a"), texts(data))
+        assertEquals(Language.AUTO, data.entries.first().item.language)
+        assertEquals(Settings(), data.settings)
     }
 }

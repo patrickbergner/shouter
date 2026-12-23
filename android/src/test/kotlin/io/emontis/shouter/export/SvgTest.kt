@@ -28,4 +28,9 @@ class SvgTest {
         assertTrue(transparent.contains("stroke=\"#2962FF\" stroke-linecap=\"round\""))
         assertTrue(transparent.contains("<path d=\"M0 0L1 1\" stroke-width=\"2.5\"/>"))
     }
+
+    @Test
+    fun `a title loses the control characters XML does not allow`() {
+        assertEquals("a b\nc", Svg.escape("a\u000B b\nc\u0000"))
+    }
 }

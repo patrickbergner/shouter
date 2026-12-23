@@ -19,7 +19,6 @@ jobs:
     env:
       # The certificate of the release key. Android installs an update only when it carries the
       # certificate of the installed app, so an APK signed with any other key must not be published.
-      # README.md names the same digest for checking a download.
       CERTIFICATE_SHA256: 1ff09d40a3e7e56b9abb8805e8ca9c029a6358dadb54b216e2a07434bfd227b2
 
     steps:

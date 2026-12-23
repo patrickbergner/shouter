@@ -9,11 +9,11 @@ plugins {
     id("io.github.ben-manes.versions") version "0.67.0"
 }
 
-val activityVersion = "1.13.0"
+val activityVersion = "1.13.1"
 val androidxTestVersion = "1.7.0"
 val androidxTestJunitVersion = "1.3.0"
 val composeBomVersion = "2026.12.00"
-val coreKtxVersion = "1.19.1"
+val coreKtxVersion = "1.20.0"
 val coroutinesVersion = "1.11.0"
 val junit4Version = "4.13.2"
 val lifecycleVersion = "2.11.1"

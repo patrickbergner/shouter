@@ -13,6 +13,12 @@ interface Lines {
     /** The offset after the line's last character, its trailing whitespace and newline included */
     fun lineEnd(line: Int): Int
 
+    /**
+     * Whether a reader accepts the end of this line though no space is there: between Chinese characters, Thai words or
+     * emoji for example. Asked only of lines that end neither at a space nor after a hyphen, dash or slash.
+     */
+    fun breakable(line: Int): Boolean
+
     /** Whether the line breaker inserted a hyphen at the end of this line; asked only of lines that end inside a word */
     fun hyphenated(line: Int): Boolean
 }
@@ -29,6 +35,9 @@ object Fitter {
     /** Hyphenation is used only when it makes the text at least this much bigger than whole words do */
     const val HYPHENATION_GAIN = 1.15f
 
+    /** A text too long for the minimum size may go down to this share of it, where it can just be made out */
+    private const val LONG_TEXT = 1 / 3f
+
     /** The search stops when the largest fitting and the smallest failing size are this close, in px */
     private const val PRECISION_PX = 0.5f
 
@@ -43,6 +52,7 @@ object Fitter {
      *   hyphens, taken only when it gains [HYPHENATION_GAIN]
      * - when neither fits even at [minSizePx] (a word wider than the screen at that size), with
      *   breaks anywhere, so something readable still shows
+     * - when not even that fits (a very long text), smaller than [minSizePx] rather than cut off, down to [LONG_TEXT]
      */
     fun fit(text: CharSequence, maxHeightPx: Float, minSizePx: Float, maxSizePx: Float, hyphenation: Boolean, breaker: Breaker): Fit {
         val whole = largest(minSizePx, maxSizePx) { acceptable(text, breaker.lines(it, false), maxHeightPx, allowForced = false) }
@@ -54,13 +64,14 @@ object Fitter {
             if (hyphenated != null) return Fit(hyphenated, true)
         }
         if (whole != null) return Fit(whole, false)
-        val forced = largest(minSizePx, maxSizePx) { acceptable(text, breaker.lines(it, false), maxHeightPx, allowForced = true) }
-        return Fit(forced ?: minSizePx, false)
+        val fitsForced = { size: Float -> acceptable(text, breaker.lines(size, false), maxHeightPx, allowForced = true) }
+        return Fit(largest(minSizePx, maxSizePx, fitsForced) ?: largest(minSizePx * LONG_TEXT, minSizePx, fitsForced) ?: minSizePx, false)
     }
 
     /**
      * Whether [lines] of [text] fit [maxHeightPx] with breaks of good quality:
-     * - a line ends inside a word only where a hyphen was inserted (or, with [allowForced], anywhere)
+     * - a line ends inside a word only where a hyphen was inserted (or, with [allowForced], anywhere); scripts written
+     *   without spaces have their own places for it, see [Lines.breakable]
      * - no two lines in a row end with an inserted hyphen
      * - at most one line in three ends with one, and one at all in a text of up to five lines
      * A break at a soft hyphen the author typed is always fine and counts toward neither limit.
@@ -76,8 +87,8 @@ object Fitter {
                 val before = text[end - 1]
                 val after = text[end]
                 val inWord = !before.isWhitespace() && !after.isWhitespace() && before !in BREAK_AFTER
-                if (before == SOFT_HYPHEN || !inWord) {
-                    // the author's own break point, or one between words
+                if (before == SOFT_HYPHEN || !inWord || (after !in BREAK_AFTER && lines.breakable(line))) {
+                    // the author's own break point, one between words, or one the script allows without a space
                 } else if (lines.hyphenated(line)) {
                     if (previousHyphenated) return false
                     hyphenated = true

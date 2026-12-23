@@ -2,7 +2,7 @@
 
 **Shout it without saying a word.**
 
-Shouter shows a single or sequence of texts full screen, as big as it can be: type it, pick the colors, tap *Show* and hold the phone up.
+Shouter shows a text or a sequence of texts full screen, as big as it can be: type it, pick the colors, tap *Show* and hold the phone up.
 
 Made for people who cannot speak, and just as handy for everyone who can't right now or would rather not:
 with a lost voice, next to a sleeping baby, across a loud room.
@@ -36,7 +36,8 @@ with a lost voice, next to a sleeping baby, across a loud room.
 - **Sequences.** Say more than one thing in a row: tap the right half of the screen for the next step, the left half
   for the previous one.
 - **Sketches.** Draw with your finger instead of typing, right where it will show.
-- **Pinned and recent.** Pin what you need often and show it with one tap. Everything you show is kept under *Recent*.
+- **Pinned and recent.** Pin what you need often and show it with one tap. *Recent* keeps the last 100 other texts and
+  sketches you showed.
 - **Export** any text or sketch as PNG or SVG, to share or save.
 - **Hard to close by accident.** Only the faint X in the corner or Back ends the full screen, so a tap while holding
   the phone out doesn't.

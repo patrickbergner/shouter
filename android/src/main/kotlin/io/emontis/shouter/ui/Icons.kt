@@ -27,13 +27,27 @@ object Icons {
         moveTo(10f, 11f); verticalLineTo(16f); moveTo(14f, 11f); verticalLineTo(16f)
     }
     val Pin = outline("pin") { moveTo(6f, 4f); horizontalLineTo(18f); verticalLineTo(20f); lineTo(12f, 15f); lineTo(6f, 20f); close() }
+    /** The pin crossed out, open where the line runs through it */
+    val Unpin = outline("unpin") {
+        moveTo(9f, 4f); horizontalLineTo(18f); verticalLineTo(13f)
+        moveTo(18f, 18f); verticalLineTo(20f); lineTo(12f, 15f); lineTo(6f, 20f); verticalLineTo(6f)
+        moveTo(3f, 3f); lineTo(21f, 21f)
+    }
     val Edit = outline("edit") {
         moveTo(4f, 20f); horizontalLineTo(8f); lineTo(19f, 9f); lineTo(15f, 5f); lineTo(4f, 16f); close()
         moveTo(13f, 7f); lineTo(17f, 11f)
     }
+    /** A text field with the cursor in it */
+    val Rename = outline("rename") {
+        moveTo(11f, 4f); horizontalLineTo(17f); moveTo(14f, 4f); verticalLineTo(20f); moveTo(11f, 20f); horizontalLineTo(17f)
+        moveTo(10f, 8f); horizontalLineTo(3f); verticalLineTo(16f); horizontalLineTo(10f)
+        moveTo(18f, 8f); horizontalLineTo(21f); verticalLineTo(16f); horizontalLineTo(18f)
+    }
     val Back = outline("back") { moveTo(19f, 12f); horizontalLineTo(5f); moveTo(11f, 6f); lineTo(5f, 12f); lineTo(11f, 18f) }
     val Up = outline("up") { moveTo(6f, 15f); lineTo(12f, 9f); lineTo(18f, 15f) }
     val Down = outline("down") { moveTo(6f, 9f); lineTo(12f, 15f); lineTo(18f, 9f) }
+    val Left = outline("left") { moveTo(15f, 6f); lineTo(9f, 12f); lineTo(15f, 18f) }
+    val Right = outline("right") { moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f) }
     val Check = outline("check") { moveTo(5f, 12f); lineTo(10f, 17f); lineTo(19f, 7f) }
     val Undo = outline("undo") {
         moveTo(8f, 7f); lineTo(4f, 11f); lineTo(8f, 15f)

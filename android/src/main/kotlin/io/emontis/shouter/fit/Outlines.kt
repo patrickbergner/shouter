@@ -20,14 +20,13 @@ object Outlines {
         val text = layout.text.toString()
         val lines = StaticLines(layout)
         val paint = TextPaint(layout.paint)
-        val top = box.paddingY + (box.innerHeight - layout.height) / 2f
         return (0 until layout.lineCount).mapNotNull { line ->
             val start = layout.getLineStart(line)
             val end = layout.getLineVisibleEnd(line)
             if (end <= start) return@mapNotNull null
             paint.endHyphenEdit = if (lines.hyphenated(line)) Paint.END_HYPHEN_EDIT_INSERT_HYPHEN else Paint.END_HYPHEN_EDIT_NO_EDIT
             val path = Path()
-            paint.getTextPath(text, start, end, box.paddingX + layout.getLineLeft(line), top + layout.getLineBaseline(line), path)
+            paint.getTextPath(text, start, end, box.paddingX + layout.getLineLeft(line), typeset.top + layout.getLineBaseline(line), path)
             path
         }
     }

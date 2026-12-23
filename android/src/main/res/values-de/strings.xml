@@ -10,6 +10,7 @@
     <string name="rename">Umbenennen</string>
     <string name="remove">Entfernen</string>
     <string name="removed">Entfernt</string>
+    <string name="discarded">Verworfen</string>
     <string name="undo">Rückgängig</string>
     <string name="options">Optionen</string>
 
@@ -39,7 +40,7 @@
     <string name="sketch_instead">Stattdessen Skizze</string>
     <string name="text_instead">Stattdessen Text</string>
     <string name="edit_sketch">Skizze bearbeiten</string>
-    <string name="sketch_empty">Noch nichts gezeichnet. Tippe und ziehe, um zu zeichnen.</string>
+    <string name="sketch_empty">Noch nichts gezeichnet. Tippe, um zu zeichnen.</string>
     <string name="sketch_hint">Zeichne mit dem Finger</string>
     <string name="done">Fertig</string>
 
@@ -51,11 +52,25 @@
     <string name="background_solid">Deckend</string>
     <string name="background_transparent">Transparent</string>
     <string name="share">Teilen</string>
+    <string name="export_share_failed">Teilen fehlgeschlagen</string>
 
     <string name="text_color">Text</string>
     <string name="background_color">Hintergrund</string>
     <string name="swap_colors">Tauschen</string>
     <string name="custom_color">Eigene Farbe</string>
+    <!-- The color swatches, for a screen reader -->
+    <string name="color_white">Weiß</string>
+    <string name="color_black">Schwarz</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_yellow">Gelb</string>
+    <string name="color_red">Rot</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_purple">Lila</string>
+    <string name="color_blue">Blau</string>
+    <string name="color_turquoise">Türkis</string>
+    <string name="color_green">Grün</string>
+    <string name="color_gray">Grau</string>
+    <string name="color_dark_gray">Dunkelgrau</string>
     <string name="low_contrast">Wenig Kontrast, schwer lesbar</string>
 
     <string name="show">Zeigen</string>
@@ -84,8 +99,7 @@
     <string name="settings_fallback_language_summary">Die Sprache kurzer Texte kann manchmal nicht automatisch erkannt werden</string>
     <string name="follow_app_language">Wie in App</string>
     <string name="settings_recent">Zuletzt gezeigte Texte</string>
-    <string name="clear_recent">Löschen</string>
-    <string name="clear_recent_confirm">Alle zuletzt gezeigten Texte werden entfernt.</string>
     <string name="clear">Löschen</string>
+    <string name="clear_recent_confirm">Alle zuletzt gezeigten Texte werden entfernt.</string>
     <string name="version">Version %1$s</string>
 </resources>

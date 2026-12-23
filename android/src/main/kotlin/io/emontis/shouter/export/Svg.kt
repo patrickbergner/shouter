@@ -36,7 +36,9 @@ object Svg {
         return if (s.contains('.')) s.trimEnd('0').trimEnd('.').ifEmpty { "0" }.let { if (it == "-0") "0" else it } else s
     }
 
+    /** Text as XML holds it, without the control characters a pasted text can contain: XML has no way to write those */
     fun escape(text: String): String = text
+        .filter { it >= ' ' || it == '\n' || it == '\t' || it == '\r' }
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")

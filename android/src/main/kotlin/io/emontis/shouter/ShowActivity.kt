@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,12 +44,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toDrawable
@@ -71,22 +74,26 @@ import kotlinx.coroutines.withContext
  */
 class ShowActivity : ComponentActivity() {
     companion object {
-        private const val EXTRA_ITEM = "item"
+        private const val EXTRA_ENTRY = "entry"
 
-        fun intent(context: Context, item: Item): Intent = Intent(context, ShowActivity::class.java)
-            .putExtra(EXTRA_ITEM, AppJson.encodeToString(Item.serializer(), item))
+        /** Shows [entry]. The intent names it only: a sequence of sketches can be too large for one. */
+        fun intent(context: Context, entry: Entry): Intent = Intent(context, ShowActivity::class.java)
+            .putExtra(EXTRA_ENTRY, entry.id)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val item = intent.getStringExtra(EXTRA_ITEM)
-            ?.let { runCatching { AppJson.decodeFromString(Item.serializer(), it) }.getOrNull() }
+        val data = Store.data.value
+        val item = intent.getStringExtra(EXTRA_ENTRY)?.let { data.entry(it) }?.item
             ?.takeIf { it.steps.isNotEmpty() }
             ?: run { finish(); return }
-        val data = Store.data.value
         setUpFullScreen(data.background, data.settings.fullBrightness)
         setContent {
-            ShowScreen(item, data.foreground, data.background, data.settings, onClose = ::finish)
+            // A tap on the right half is the next step whatever the system's language is, so the dots and the edges are not
+            // mirrored for one written from right to left either
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                ShowScreen(item, data.foreground, data.background, data.settings, onClose = ::finish)
+            }
         }
     }
 
@@ -128,7 +135,7 @@ private fun ShowScreen(item: Item, foreground: Int, background: Int, settings: S
     var screen by remember { mutableStateOf(IntSize.Zero) }
     var index by rememberSaveable { mutableIntStateOf(0) }
     val typesets = remember(screen) { mutableStateMapOf<Int, Typeset>() }
-    val cutout = remember { Geometry.cutout(context) }
+    val cutout = remember(screen) { Geometry.cutout(context) }
     val fg = Color(foreground)
 
     // Every text at its own best size: the one on screen first, then the others for quick tapping
